@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -109,41 +110,16 @@ func (c *RouterConfig) applyDefaults() {
 	}
 }
 
-// Denylisted reports whether name matches denylist (substring match, case-insensitive).
+// Denylisted reports whether name is on the denylist (whole app name, case-insensitive), so
+// "Arc" hides Arc but not Search.
 func (c *RouterConfig) Denylisted(name string) bool {
 	if name == "" {
 		return false
 	}
 	for _, d := range c.Denylist {
-		if d != "" && containsFold(name, d) {
+		if strings.EqualFold(strings.TrimSpace(d), name) {
 			return true
 		}
 	}
 	return false
-}
-
-func containsFold(s, sub string) bool {
-	if len(sub) > len(s) {
-		return false
-	}
-	// simple ASCII fold for bundle ids / app names
-	ls, lsub := toLower(s), toLower(sub)
-	for i := 0; i+len(lsub) <= len(ls); i++ {
-		if ls[i:i+len(lsub)] == lsub {
-			return true
-		}
-	}
-	return false
-}
-
-func toLower(b string) string {
-	r := make([]byte, len(b))
-	for i := 0; i < len(b); i++ {
-		c := b[i]
-		if c >= 'A' && c <= 'Z' {
-			c += 'a' - 'A'
-		}
-		r[i] = c
-	}
-	return string(r)
 }

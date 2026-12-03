@@ -36,7 +36,7 @@ First matching handler wins (Finicky-compatible semantics).
 
 ### `denylist`
 
-List of substrings matched case-insensitively against browser display names and bundle-like tokens. Used to:
+List of browser app names (e.g. `Arc`, `Brave Browser`), matched against the whole name, ignoring case: `Arc` hides Arc but not Search. Remove or comment out a line to bring the browser back. Used to:
 
 - Remove entries from the picker grid
 - Prevent a browser from being chosen by **frecency** auto-open

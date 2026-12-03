@@ -10,6 +10,7 @@ import yaml from 'js-yaml'
 import { APPS_CONFIG } from './config/browser-apps.js'
 import { getInstalledBrowserNames } from './lib/installed-browsers.mjs'
 import { getIconsForApps } from './lib/app-icons.mjs'
+import { denylisted } from './lib/denylist.mjs'
 import {
   DEFAULT_PICKER_HEIGHT,
   loadBrowserosaurusPrefs,
@@ -38,11 +39,6 @@ function loadDenylist() {
     /* missing config */
   }
   return []
-}
-
-function denylisted(name, denylist) {
-  const lower = name.toLowerCase()
-  return denylist.some((d) => d && lower.includes(String(d).toLowerCase()))
 }
 
 function openBrowserApp(appName, url, isAlt, isShift) {
