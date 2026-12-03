@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; script-src 'self'"
+    />
+    <title>Turnout Settings</title>
+    <link rel="stylesheet" href="picker-built.css" />
+  </head>
+  <body class="bg-neutral-50 text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
+    <div class="flex h-screen flex-col">
+      <nav
+        class="flex shrink-0 items-center justify-center gap-1 border-b border-neutral-200 py-2 dark:border-neutral-800"
+        role="tablist"
+        aria-label="Settings"
+      >
+        <button type="button" role="tab" class="tab" data-tab="browsers" aria-selected="true">Browsers</button>
+        <button type="button" role="tab" class="tab" data-tab="rules" aria-selected="false">Rules</button>
+        <button type="button" role="tab" class="tab" data-tab="learned" aria-selected="false">Learned</button>
+      </nav>
+
+      <div
+        id="status"
+        role="status"
+        aria-live="polite"
+        class="hidden shrink-0 px-6 py-2 text-sm"
+      ></div>
+
+      <main class="grow overflow-y-auto">
+        <section id="tab-browsers" role="tabpanel" class="mx-auto max-w-2xl space-y-8 px-6 py-6">
+          <div class="space-y-2">
+            <label for="default-browser" class="heading">Default browser</label>
+            <p class="hint">Where links go when no rule or learned habit applies.</p>
+            <select id="default-browser" class="field w-72"></select>
+          </div>
+
+          <div class="space-y-2">
+            <h2 class="heading">Show in picker</h2>
+            <p class="hint">
+              A hidden browser leaves the picker and is never chosen from learned habits. Rules that
+              name it still work.
+            </p>
+            <ul id="browser-list" class="card divide-y divide-neutral-200 dark:divide-neutral-800"></ul>
+            <div id="other-denied" class="hidden space-y-1 pt-2">
+              <p class="hint">Also on the denylist:</p>
+              <ul id="other-denied-list" class="flex flex-wrap gap-2"></ul>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <h2 class="heading">Menu bar</h2>
+            <label class="flex items-center gap-2">
+              <input id="menubar" type="checkbox" class="size-4" />
+              Show Turnout in the menu bar
+            </label>
+            <p class="hint">When it's hidden, open Turnout from Spotlight to get back here.</p>
+          </div>
+
+          <div>
+            <button id="open-config" type="button" class="btn">Open router.yaml</button>
+          </div>
+        </section>
+
+        <section id="tab-rules" role="tabpanel" class="mx-auto hidden max-w-2xl space-y-4 px-6 py-6">
+          <div class="card space-y-2 p-3">
+            <label for="test-url" class="heading">Test a URL</label>
+            <input
+              id="test-url"
+              type="text"
+              class="field w-full font-mono"
+              placeholder="https://github.com/thedomguy/turnout"
+              autocomplete="off"
+            />
+            <p id="test-result" class="hint min-h-5"></p>
+          </div>
+
+          <p class="hint">
+            First match wins, top to bottom. Each pattern is a regular expression matched against the
+            full URL, one per line. Changes save as you type.
+          </p>
+          <ol id="rules" class="space-y-3"></ol>
+          <button id="add-rule" type="button" class="btn">Add rule</button>
+        </section>
+
+        <section id="tab-learned" role="tabpanel" class="mx-auto hidden max-w-3xl space-y-4 px-6 py-6">
+          <p class="hint">
+            The browser you pick for a site in the picker, counted per site. After two picks, links to
+            that site open there on their own.
+          </p>
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="grow space-y-1">
+              <span class="hint block">Filter</span>
+              <input id="learned-filter" type="search" class="field w-full" placeholder="Site or browser" />
+            </label>
+            <label class="space-y-1">
+              <span class="hint block">Move every pick from</span>
+              <select id="move-from" class="field"></select>
+            </label>
+            <label class="space-y-1">
+              <span class="hint block">to</span>
+              <select id="move-to" class="field"></select>
+            </label>
+            <button id="move" type="button" class="btn">Move</button>
+          </div>
+          <table class="card w-full text-left">
+            <thead class="text-neutral-500">
+              <tr>
+                <th class="px-3 py-2 font-medium">Site</th>
+                <th class="px-3 py-2 font-medium">Picks</th>
+                <th class="px-3 py-2 font-medium">Last used</th>
+                <th class="px-3 py-2"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="learned" class="divide-y divide-neutral-200 dark:divide-neutral-800"></tbody>
+          </table>
+          <p id="learned-empty" class="hint hidden">Nothing learned yet.</p>
+        </section>
+      </main>
+    </div>
+    <script src="settings.mjs" type="module"></script>
+  </body>
+</html>

@@ -39,3 +39,35 @@ html {
 img.no-drag {
   -webkit-user-drag: none;
 }
+
+/* Settings window */
+input[type='text'],
+input[type='search'],
+textarea {
+  user-select: text;
+  cursor: text;
+}
+
+@layer components {
+  .tab {
+    @apply rounded-md px-3 py-1 text-neutral-600 aria-selected:bg-neutral-200 aria-selected:text-neutral-900 dark:text-neutral-400 dark:aria-selected:bg-neutral-700 dark:aria-selected:text-white;
+  }
+  .heading {
+    @apply block text-sm font-semibold;
+  }
+  .hint {
+    @apply text-neutral-500 dark:text-neutral-400;
+  }
+  .card {
+    @apply rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950;
+  }
+  .field {
+    @apply rounded-md border border-neutral-300 bg-white px-2 py-1 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 dark:border-neutral-700 dark:bg-neutral-900;
+  }
+  .btn {
+    @apply rounded-md border border-neutral-300 bg-white px-3 py-1 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700;
+  }
+  .icon-btn {
+    @apply flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-neutral-700 dark:hover:text-white;
+  }
+}

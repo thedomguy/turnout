@@ -11,6 +11,7 @@ import { APPS_CONFIG } from './config/browser-apps.js'
 import { getInstalledBrowserNames } from './lib/installed-browsers.mjs'
 import { getIconsForApps } from './lib/app-icons.mjs'
 import { denylisted } from './lib/denylist.mjs'
+import { applySettings, forgetDomain, moveBrowser, readSettings } from './lib/settings-store.mjs'
 import {
   DEFAULT_PICKER_HEIGHT,
   loadBrowserosaurusPrefs,
@@ -337,6 +338,10 @@ function handleTurnoutUrl(raw) {
   try {
     const u = new URL(raw)
     if (u.protocol !== 'turnout:') return false
+    if (u.hostname === 'settings') {
+      openSettings()
+      return true
+    }
     if (u.hostname !== 'pick') return false
     const enc = u.searchParams.get('u')
     if (!enc) return false
@@ -348,6 +353,144 @@ function handleTurnoutUrl(raw) {
     console.error('turnout url', e)
     return false
   }
+}
+
+/** @type {BrowserWindow | null} */
+let settingsWin = null
+/** router.yaml as the settings window last loaded or saved it. */
+let settingsText = ''
+
+/** A normal, activating window (unlike the picker panel), opened from the menu bar icon. */
+function openSettings() {
+  if (!app.isReady()) {
+    app.whenReady().then(openSettings)
+    return
+  }
+  if (settingsWin) {
+    settingsWin.show()
+    settingsWin.focus()
+    app.focus({ steal: true })
+    return
+  }
+  settingsWin = new BrowserWindow({
+    width: 780,
+    height: 620,
+    minWidth: 620,
+    minHeight: 440,
+    show: false,
+    title: 'Turnout Settings',
+    fullscreenable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'settings-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  })
+  settingsWin.once('ready-to-show', () => {
+    settingsWin?.show()
+    app.focus({ steal: true })
+  })
+  settingsWin.on('closed', () => {
+    settingsWin = null
+  })
+  settingsWin.loadFile(path.join(__dirname, 'settings.html'))
+}
+
+function readConfigText() {
+  try {
+    return fs.readFileSync(routerConfigPath(), 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+function writeAtomic(p, text) {
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  fs.writeFileSync(`${p}.tmp`, text, 'utf8')
+  fs.renameSync(`${p}.tmp`, p)
+}
+
+function readFrecency() {
+  try {
+    const data = JSON.parse(fs.readFileSync(frecencyPath(), 'utf8'))
+    if (data && typeof data.domains === 'object') return data
+  } catch {
+    /* none learned yet */
+  }
+  return { version: 1, domains: {} }
+}
+
+/**
+ * The router binary in this Turnout.app (Contents/Helpers/Turnout Picker.app/Contents/MacOS → Contents/MacOS),
+ * else the installed one (dev checkout).
+ */
+function routerBinary() {
+  const embedded = path.join(path.dirname(process.execPath), '..', '..', '..', '..', 'MacOS', 'Turnout')
+  return fs.existsSync(embedded) ? embedded : '/Applications/Turnout.app/Contents/MacOS/Turnout'
+}
+
+/** Runs a router tool command (--check-config, --describe) so checks use the router's own Go code. */
+function runRouterTool(args, input = '') {
+  return new Promise((resolve) => {
+    const child = execFile(routerBinary(), args, { timeout: 5000 }, (err, stdout) => {
+      try {
+        resolve(JSON.parse(stdout))
+      } catch {
+        resolve({ error: err ? `Couldn't run the Turnout router: ${err.message}` : 'Unexpected router output' })
+      }
+    })
+    child.stdin?.end(input)
+  })
+}
+
+async function settingsBrowsers() {
+  const names = await getInstalledBrowserNames()
+  const missing = names.filter((n) => !browserCache.icons[n])
+  const fetched = missing.length > 0 ? await getIconsForApps(missing) : {}
+  return names.map((name) => ({ name, icon: browserCache.icons[name] || fetched[name] || '' }))
+}
+
+ipcMain.handle('settings:load', async () => {
+  settingsText = readConfigText()
+  return {
+    settings: readSettings(settingsText),
+    browsers: await settingsBrowsers(),
+    learned: readFrecency(),
+  }
+})
+
+ipcMain.handle('settings:save', async (_e, changes) => {
+  const disk = readConfigText()
+  if (disk !== settingsText) return { error: 'router.yaml changed on disk. Reloaded it; make the change again.', reload: true }
+  const next = applySettings(disk, changes)
+  if (next === disk) return { ok: true }
+  const check = await runRouterTool(['--check-config'], next)
+  if (check.error) return { error: check.error }
+  writeAtomic(routerConfigPath(), next)
+  settingsText = next
+  return { ok: true }
+})
+
+ipcMain.handle('settings:describe', (_e, url) => runRouterTool(['--describe', String(url)]))
+
+ipcMain.handle('settings:learned', (_e, op) => {
+  const data = readFrecency()
+  if (op?.forget) forgetDomain(data, String(op.forget))
+  if (op?.move) moveBrowser(data, String(op.move.from), String(op.move.to))
+  writeAtomic(frecencyPath(), JSON.stringify(data, null, 2))
+  return data
+})
+
+ipcMain.on('settings:open-config', () => {
+  execFile('open', ['-t', routerConfigPath()], (err) => {
+    if (err) console.error('open router.yaml', err)
+  })
+})
+
+/** Tells an open settings window that router.yaml changed outside it (an editor, a sync). */
+function notifySettingsOfConfigChange() {
+  if (settingsWin && readConfigText() !== settingsText) settingsWin.webContents.send('settings:changed')
 }
 
 function pickerSocketPath() {
@@ -428,6 +571,7 @@ if (!gotLock) {
     // editors that save by replacing the file.
     fs.watchFile(routerConfigPath(), { interval: 2000 }, () => {
       void (refreshing ?? Promise.resolve()).then(() => refreshBrowsers())
+      notifySettingsOfConfigChange()
     })
     createWindow()
 
