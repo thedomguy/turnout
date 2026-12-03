@@ -1,8 +1,11 @@
 const { contextBridge, ipcRenderer, clipboard } = require('electron')
 
 contextBridge.exposeInMainWorld('turnout', {
-  onInit(cb) {
-    ipcRenderer.on('picker-init', (_e, payload) => cb(payload))
+  onBrowsers(cb) {
+    ipcRenderer.on('picker-browsers', (_e, payload) => cb(payload))
+  },
+  onShow(cb) {
+    ipcRenderer.on('picker-show', (_e, payload) => cb(payload))
   },
   pick(name, url, opts) {
     ipcRenderer.send('pick-browser', {

@@ -163,14 +163,20 @@ function showMainUi() {
   scrollerEl?.classList.remove('hidden')
 }
 
-api.onInit((payload) => {
-  currentUrl = payload.url || ''
+// Sent at load and whenever the installed browsers or icons change, usually while hidden.
+api.onBrowsers((payload) => {
   browsers = payload.browsers || []
   icons = payload.icons || {}
-  setUrlBar(currentUrl)
   showMainUi()
   renderList()
-  // Main shows the (pre-created, hidden) window once the list is in the DOM.
+})
+
+api.onShow((payload) => {
+  currentUrl = payload.url || ''
+  setUrlBar(currentUrl)
+  if (scrollerEl) scrollerEl.scrollTop = 0
+  rowEls[0]?.focus()
+  // Main shows the (pre-created, hidden) window once the URL is in the DOM.
   api.rendered()
   void loadKeyLayoutMap()
 })

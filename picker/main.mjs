@@ -6,7 +6,6 @@ import os from 'node:os'
 import net from 'node:net'
 import { execFile } from 'node:child_process'
 import yaml from 'js-yaml'
-import { getDomain } from 'tldts'
 
 import { APPS_CONFIG } from './config/browser-apps.js'
 import { getInstalledBrowserNames } from './lib/installed-browsers.mjs'
@@ -60,13 +59,18 @@ function openBrowserApp(appName, url, isAlt, isShift) {
   })
 }
 
-function etldPlusOne(urlStr) {
-  const d = getDomain(urlStr, { detectIp: false, mixedInputs: false })
+/** @type {typeof import('tldts') | undefined} */
+let tldts
+
+/** tldts holds the whole public suffix list in memory, so it loads on the first pick only. */
+async function etldPlusOne(urlStr) {
+  tldts ??= await import('tldts')
+  const d = tldts.getDomain(urlStr, { detectIp: false, mixedInputs: false })
   return d || ''
 }
 
-function recordFrecency(urlStr, browserName) {
-  const domain = etldPlusOne(urlStr)
+async function recordFrecency(urlStr, browserName) {
+  const domain = await etldPlusOne(urlStr)
   if (!domain || !browserName) return
 
   const p = frecencyPath()
@@ -125,32 +129,82 @@ function placeWindowNearCursor(w) {
 let browserCache = { browsers: [], icons: {} }
 /** @type {Promise<void> | null} */
 let refreshing = null
+/** @type {Promise<void> | null} Settles once the current refresh has the browser list (icons may still be loading). */
+let listing = null
+let lastRefresh = 0
+let rendererHasBrowsers = false
 let pageLoaded = false
 let quitting = false
 
+// A rescan runs after a show, at most this often: enough to pick up a newly installed browser.
+const REFRESH_INTERVAL_MS = 30_000
+
+function browserCachePath() {
+  return path.join(app.getPath('userData'), 'browsers.json')
+}
+
+/** The last browser list and icons, so a cold start shows the picker without `find` or file-icon. */
+function loadBrowserCache() {
+  try {
+    const c = JSON.parse(fs.readFileSync(browserCachePath(), 'utf8'))
+    if (Array.isArray(c.browsers) && c.icons && typeof c.icons === 'object') browserCache = c
+  } catch {
+    /* first run */
+  }
+}
+
+function saveBrowserCache() {
+  const p = browserCachePath()
+  try {
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(`${p}.tmp`, JSON.stringify(browserCache), 'utf8')
+    fs.renameSync(`${p}.tmp`, p)
+  } catch (e) {
+    console.error('save browser cache', e)
+  }
+}
+
+function setBrowsers(next) {
+  const changed = JSON.stringify(next) !== JSON.stringify(browserCache)
+  if (changed) {
+    browserCache = next
+    saveBrowserCache()
+  }
+  if (changed || !rendererHasBrowsers) sendBrowsers()
+}
+
 /**
- * Rebuild the browser list (installed apps, denylist, Browserosaurus order/hotkeys) and fetch
- * icons only for browsers not cached yet. Runs at startup and in the background after each
- * show, so showing the picker never waits on `find` or file-icon.
+ * Rebuild the browser list (installed apps, denylist, Browserosaurus order/hotkeys), publish it,
+ * then fetch icons: all of them with allIcons (once per launch, so app updates show), otherwise
+ * only for browsers not cached yet. Runs at startup and in the background after a show, so
+ * showing the picker never waits on `find` or file-icon.
  */
-function refreshBrowsers() {
+function refreshBrowsers({ allIcons = false } = {}) {
   if (refreshing) return refreshing
+  lastRefresh = Date.now()
+  let listed
+  listing = new Promise((resolve) => {
+    listed = resolve
+  })
   refreshing = (async () => {
     try {
       const denylist = loadDenylist()
       const installed = (await getInstalledBrowserNames()).filter((n) => !denylisted(n, denylist))
       const { apps } = loadBrowserosaurusPrefs({ installedNames: installed })
-      const missing = apps.map((a) => a.name).filter((n) => !browserCache.icons[n])
-      const icons = { ...browserCache.icons, ...(await getIconsForApps(missing)) }
-      const next = { browsers: apps, icons }
-      if (JSON.stringify(next.browsers) !== JSON.stringify(browserCache.browsers) || missing.length > 0) {
-        browserCache = next
-        if (win?.isVisible()) sendPickerInit(pendingTargetUrl)
-      }
+      const names = apps.map((a) => a.name)
+      /** @type {Record<string, string>} */
+      const icons = {}
+      for (const n of names) if (browserCache.icons[n]) icons[n] = browserCache.icons[n]
+      setBrowsers({ browsers: apps, icons })
+      listed()
+      const fetch = allIcons ? names : names.filter((n) => !icons[n])
+      if (fetch.length > 0) setBrowsers({ browsers: apps, icons: { ...icons, ...(await getIconsForApps(fetch)) } })
     } catch (e) {
       console.error('refresh browsers', e)
     } finally {
+      listed()
       refreshing = null
+      listing = null
     }
   })()
   return refreshing
@@ -160,8 +214,11 @@ function initialPickerHeight() {
   return loadBrowserosaurusPrefs({ installedNames: [] }).height || DEFAULT_PICKER_HEIGHT
 }
 
-function sendPickerInit(targetUrl) {
-  win?.webContents.send('picker-init', { url: targetUrl, ...browserCache })
+/** The list and icons go to the renderer only when they change; a show sends just the URL. */
+function sendBrowsers() {
+  if (!win || !pageLoaded) return
+  rendererHasBrowsers = true
+  win.webContents.send('picker-browsers', browserCache)
 }
 
 /** Created once at startup and kept hidden between links (like Browserosaurus). */
@@ -189,6 +246,7 @@ function createWindow() {
       nodeIntegration: false,
       // Keep the hidden window's renderer responsive so it can render before being shown.
       backgroundThrottling: false,
+      spellcheck: false,
     },
   }
 
@@ -229,6 +287,8 @@ function createWindow() {
 
   win.webContents.on('did-finish-load', () => {
     pageLoaded = true
+    // Lay out the list while hidden, so the first show only swaps in the URL.
+    if (browserCache.browsers.length > 0 || !listing) sendBrowsers()
     if (pendingTargetUrl) void showPicker(pendingTargetUrl)
   })
 
@@ -239,15 +299,17 @@ let showWhenRendered = false
 /** @type {NodeJS.Timeout | undefined} */
 let showFallback
 
-/** Push the URL + cached browsers; the window appears once the renderer has drawn the list. */
+/** Push the URL; the window appears once the renderer has put it in the (already drawn) list. */
 async function showPicker(targetUrl) {
   pendingTargetUrl = targetUrl
   if (!win || !pageLoaded) return
-  // Only the very first link after launch can arrive before the initial refresh finishes.
-  if (browserCache.browsers.length === 0 && refreshing) await refreshing
+  // Only a first run, with no saved browser list, waits for the scan.
+  if (browserCache.browsers.length === 0 && listing) await listing
+  if (!rendererHasBrowsers) sendBrowsers()
   win.setTitle(windowTitleForUrl(targetUrl))
   showWhenRendered = true
-  sendPickerInit(targetUrl)
+  win.webContents.send('picker-show', { url: targetUrl })
+  clearTimeout(showFallback)
   showFallback = setTimeout(revealPicker, 150)
 }
 
@@ -258,7 +320,7 @@ function revealPicker() {
   placeWindowNearCursor(win)
   win.show()
   win.focus()
-  void refreshBrowsers()
+  if (Date.now() - lastRefresh > REFRESH_INTERVAL_MS) void refreshBrowsers()
 }
 
 ipcMain.on('picker-rendered', revealPicker)
@@ -266,7 +328,7 @@ ipcMain.on('picker-rendered', revealPicker)
 ipcMain.on('pick-browser', (_e, { name, url, background, isAlt, isShift }) => {
   if (typeof url === 'string' && url.length > 0 && typeof name === 'string') {
     openBrowserApp(name, url, Boolean(isAlt) || Boolean(background), Boolean(isShift))
-    recordFrecency(url, name)
+    recordFrecency(url, name).catch((e) => console.error('record frecency', e))
   }
   win?.hide()
 })
@@ -344,6 +406,7 @@ if (!gotLock) {
   app.quit()
 } else {
   listenForRouter()
+  loadBrowserCache()
 
   app.on('second-instance', (_ev, argv) => {
     const url = argv.find((a) => typeof a === 'string' && a.startsWith('turnout://'))
@@ -364,7 +427,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     // The picker ships inside Turnout.app; the router execs it with a turnout://pick URL in argv,
     // so it doesn't register the scheme. The router starts at login and pre-warms it (no argv).
-    void refreshBrowsers()
+    void refreshBrowsers({ allIcons: true })
     createWindow()
 
     const urlArg = process.argv.find((a) => typeof a === 'string' && a.startsWith('turnout://'))
