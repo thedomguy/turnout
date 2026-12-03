@@ -26,7 +26,19 @@ extern void TurnoutPrewarm(void);
     if (!urlString || urlString.length == 0) {
         return;
     }
+    [self routeURLString:urlString];
+}
 
+// Local .html/.xhtml files opened from Finder arrive here as file:// URLs; http(s) links take the
+// Apple event handler above.
+- (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
+    (void)application;
+    for (NSURL *url in urls) {
+        [self routeURLString:url.absoluteString];
+    }
+}
+
+- (void)routeURLString:(NSString *)urlString {
     // Holding Option while clicking a link skips handlers/frecency/default and shows the picker.
     BOOL forcePicker = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
 

@@ -345,7 +345,7 @@ function handleTurnoutUrl(raw) {
     const enc = u.searchParams.get('u')
     if (!enc) return false
     const decoded = Buffer.from(decodeURIComponent(enc), 'base64url').toString('utf8')
-    if (!decoded.startsWith('http://') && !decoded.startsWith('https://')) return false
+    if (!/^(https?|file):\/\//.test(decoded)) return false
     void showPicker(decoded)
     return true
   } catch (e) {

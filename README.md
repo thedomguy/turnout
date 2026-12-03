@@ -140,7 +140,6 @@ Logs: `touch ~/.config/turnout/router.debug`, then `tail -f ~/.config/turnout/ro
 
 - Learned habits don't decay yet; Option-click to re-pick a site.
 - Router and picker can race when both write `frecency.json` at the same instant (rare).
-- Double-clicking a local `.html` file isn't handled yet.
 - The picker reads its browser order and hotkeys from Browserosaurus's settings if present; it has no settings screen of its own.
 
 ## Acknowledgements

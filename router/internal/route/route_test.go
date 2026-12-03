@@ -69,6 +69,17 @@ func TestFrecencyWhenNoHandler(t *testing.T) {
 	}
 }
 
+func TestLocalFileGoesToDefaultBrowser(t *testing.T) {
+	cfg := &config.RouterConfig{DefaultBrowser: "Brave Browser"}
+	cfg.ApplyDefaultsForTest()
+	eng, _ := NewEngine(cfg)
+	target := "file:///Users/me/My%20Page.html"
+	r, _ := eng.Resolve(target, frecency.EmptyForTest())
+	if r.Decision != Launch || r.Browser != "Brave Browser" || r.TargetURL != target || r.RecordFrecency {
+		t.Fatalf("got %+v", r)
+	}
+}
+
 func TestUnwrapTeamsSafelink(t *testing.T) {
 	wrapped := "https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url=https%3A%2F%2Fdev.azure.com%2FIOMCloud%2FPRIMA%2520Replatforming%2F_git%2FIOM-PRIMA-Backend%2Fpullrequest%2F28623&locale=en-gb"
 	want := "https://dev.azure.com/IOMCloud/PRIMA%20Replatforming/_git/IOM-PRIMA-Backend/pullrequest/28623"
