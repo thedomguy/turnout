@@ -10,32 +10,47 @@ import (
 // process so the flags reach it, and the browser forwards the URL to an already-running
 // instance of that profile.
 func OpenArgs(appName, profile, targetURL string, background bool) ([]string, error) {
+	profileArgs, err := resolveProfile(appName, profile)
+	if err != nil {
+		return nil, err
+	}
+	return openArgs(appName, profileArgs, targetURL, background), nil
+}
+
+func resolveProfile(appName, profile string) ([]string, error) {
 	if appName == "" {
 		return nil, fmt.Errorf("launch: empty app name")
 	}
+	if profile == "" {
+		return nil, nil
+	}
+	return ProfileArgs(appName, profile)
+}
+
+func openArgs(appName string, profileArgs []string, targetURL string, background bool) []string {
 	args := []string{"-a", appName}
 	if background {
 		args = append(args, "-g")
 	}
-	if profile == "" {
-		return append(args, targetURL), nil
-	}
-	profileArgs, err := ProfileArgs(appName, profile)
-	if err != nil {
-		return nil, err
+	if len(profileArgs) == 0 {
+		return append(args, targetURL)
 	}
 	args = append(args, "-n", "--args")
 	args = append(args, profileArgs...)
-	return append(args, targetURL), nil
+	return append(args, targetURL)
 }
 
-// OpenApp opens url in the named macOS application, in the given profile when set.
+// OpenApp opens url in the named macOS application, in the given profile when set. It asks
+// LaunchServices directly (no `open` process) and falls back to `open` when that fails.
 func OpenApp(appName, profile, targetURL string, background bool) error {
-	args, err := OpenArgs(appName, profile, targetURL, background)
+	profileArgs, err := resolveProfile(appName, profile)
 	if err != nil {
 		return err
 	}
-	return exec.Command("open", args...).Run()
+	if openInProcess(appName, profileArgs, targetURL, background) {
+		return nil
+	}
+	return exec.Command("open", openArgs(appName, profileArgs, targetURL, background)...).Run()
 }
 
 // OpenPicker shows the picker: the dev checkout when picker-dev-path exists, else the picker
