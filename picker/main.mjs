@@ -424,6 +424,11 @@ if (!gotLock) {
     // The picker ships inside Turnout.app; the router execs it with a turnout://pick URL in argv,
     // so it doesn't register the scheme. The router starts at login and pre-warms it (no argv).
     void refreshBrowsers({ allIcons: true })
+    // A denylist edit shows on the next pick, not one rescan later. Polling a stat survives
+    // editors that save by replacing the file.
+    fs.watchFile(routerConfigPath(), { interval: 2000 }, () => {
+      void (refreshing ?? Promise.resolve()).then(() => refreshBrowsers())
+    })
     createWindow()
 
     const urlArg = process.argv.find((a) => typeof a === 'string' && a.startsWith('turnout://'))
