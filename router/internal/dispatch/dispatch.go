@@ -3,7 +3,10 @@ package dispatch
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"turnout/router/internal/config"
 	"turnout/router/internal/frecency"
@@ -18,26 +21,67 @@ type resolved struct {
 	res      *route.Result
 }
 
+// fileStamp identifies one version of a file, so an unchanged file is not re-parsed.
+type fileStamp struct {
+	path  string
+	mod   time.Time
+	size  int64
+	found bool
+}
+
+func stampOf(path string) fileStamp {
+	st, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{path: path}
+	}
+	return fileStamp{path: path, mod: st.ModTime(), size: st.Size(), found: true}
+}
+
+// policy caches router.yaml (with its compiled handlers) and frecency.json across links in the
+// long-running router; each link costs two stats unless a file changed.
+var policy struct {
+	sync.Mutex
+	cfgStamp, freqStamp fileStamp
+	cfg                 *config.RouterConfig
+	engine              *route.Engine
+	data                *frecency.Data
+}
+
+func loadPolicy() (*config.RouterConfig, *route.Engine, *frecency.Data, string, error) {
+	cfgPath := config.DefaultRouterPath()
+	freqPath := config.DefaultFrecencyPath()
+
+	if st := stampOf(cfgPath); policy.engine == nil || st != policy.cfgStamp {
+		cfg, err := config.Load(cfgPath)
+		if err != nil {
+			slog.Error("config load", "path", cfgPath, "err", err)
+			return nil, nil, nil, "", err
+		}
+		engine, err := route.NewEngine(cfg)
+		if err != nil {
+			slog.Error("route engine", "err", err)
+			return nil, nil, nil, "", err
+		}
+		policy.cfg, policy.engine, policy.cfgStamp = cfg, engine, st
+	}
+
+	if st := stampOf(freqPath); policy.data == nil || st != policy.freqStamp {
+		data, err := frecency.Load(freqPath)
+		if err != nil {
+			slog.Error("frecency load", "path", freqPath, "err", err)
+			return nil, nil, nil, "", err
+		}
+		policy.data, policy.freqStamp = data, st
+	}
+	return policy.cfg, policy.engine, policy.data, freqPath, nil
+}
+
 // resolve loads config + frecency and decides where absURL goes.
 // forcePicker (Option held while clicking) bypasses policy and always shows the picker.
+// The caller holds policy's lock.
 func resolve(absURL string, forcePicker bool) (*resolved, error) {
-	cfgPath := config.DefaultRouterPath()
-	cfg, err := config.Load(cfgPath)
+	cfg, engine, data, freqPath, err := loadPolicy()
 	if err != nil {
-		slog.Error("config load", "path", cfgPath, "err", err)
-		return nil, err
-	}
-
-	freqPath := config.DefaultFrecencyPath()
-	data, err := frecency.Load(freqPath)
-	if err != nil {
-		slog.Error("frecency load", "path", freqPath, "err", err)
-		return nil, err
-	}
-
-	engine, err := route.NewEngine(cfg)
-	if err != nil {
-		slog.Error("route engine", "err", err)
 		return nil, err
 	}
 
@@ -52,6 +96,8 @@ func resolve(absURL string, forcePicker bool) (*resolved, error) {
 
 // HandleURL resolves routing, launches browser or picker, updates frecency when needed.
 func HandleURL(absURL string, forcePicker bool) error {
+	policy.Lock()
+	defer policy.Unlock()
 	r, err := resolve(absURL, forcePicker)
 	if err != nil {
 		return err
@@ -76,6 +122,9 @@ func HandleURL(absURL string, forcePicker bool) error {
 			frecency.Bump(r.data, res.FrecencyDomain, res.Browser, 1)
 			if err := frecency.SaveAtomic(r.freqPath, r.data); err != nil {
 				slog.Error("frecency save", "err", err)
+				policy.data = nil // memory now differs from disk; reload next time
+			} else {
+				policy.freqStamp = stampOf(r.freqPath)
 			}
 		}
 	case route.DelegatePicker:
@@ -89,6 +138,8 @@ func HandleURL(absURL string, forcePicker bool) error {
 
 // Explain describes what HandleURL would do for absURL without opening anything.
 func Explain(absURL string, forcePicker bool) (string, error) {
+	policy.Lock()
+	defer policy.Unlock()
 	r, err := resolve(absURL, forcePicker)
 	if err != nil {
 		return "", err
