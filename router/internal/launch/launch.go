@@ -76,3 +76,13 @@ func OpenPicker(targetURL, pickerBundleID string) error {
 	}
 	return exec.Command("open", "-b", pickerBundleID, pick).Run()
 }
+
+// OpenSettings shows the settings window, which lives in the picker app: over the socket when
+// the picker is running, else by starting it with turnout://settings in argv.
+func OpenSettings() error {
+	const settings = "turnout://settings"
+	if notifyRunningPicker(settings) || trySpawnPickerDev(settings) || trySpawnPickerEmbedded(settings) {
+		return nil
+	}
+	return fmt.Errorf("launch: no picker to show settings")
+}

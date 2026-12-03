@@ -16,6 +16,13 @@ type RouterConfig struct {
 	Denylist       []string         `yaml:"denylist"`
 	Picker         PickerSettings   `yaml:"picker"`
 	Frecency       FrecencySettings `yaml:"frecency"`
+	// MenuBarIcon hides the menu bar icon when false; reopening Turnout.app then shows Settings.
+	MenuBarIcon *bool `yaml:"menuBarIcon"`
+}
+
+// ShowsMenuBarIcon reports whether the menu bar icon is on (the default).
+func (c *RouterConfig) ShowsMenuBarIcon() bool {
+	return c.MenuBarIcon == nil || *c.MenuBarIcon
 }
 
 type PickerSettings struct {
@@ -82,6 +89,11 @@ func Load(path string) (*RouterConfig, error) {
 		}
 		return nil, err
 	}
+	return Parse(data)
+}
+
+// Parse parses router.yaml contents.
+func Parse(data []byte) (*RouterConfig, error) {
 	var c RouterConfig
 	if err := yaml.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("router.yaml: %w", err)

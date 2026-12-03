@@ -87,7 +87,7 @@ func resolve(absURL string, forcePicker bool) (*resolved, error) {
 
 	var res *route.Result
 	if forcePicker {
-		res = &route.Result{Decision: route.DelegatePicker, TargetURL: absURL}
+		res = &route.Result{Decision: route.DelegatePicker, TargetURL: absURL, Reason: "Option-click"}
 	} else if res, err = engine.Resolve(absURL, data); err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func Explain(absURL string, forcePicker bool) (string, error) {
 	}
 	res := r.res
 	if res.Decision == route.DelegatePicker {
-		return fmt.Sprintf("decision: %s (picker %s)", res.Decision, r.cfg.Picker.BundleID), nil
+		return fmt.Sprintf("decision: %s (picker %s)\nreason: %s", res.Decision, r.cfg.Picker.BundleID, res.Reason), nil
 	}
 	args, err := launch.OpenArgs(res.Browser, res.Profile, res.TargetURL, false)
 	if err != nil {
@@ -156,6 +156,44 @@ func Explain(absURL string, forcePicker bool) (string, error) {
 	for i, a := range args {
 		quoted[i] = fmt.Sprintf("%q", a)
 	}
-	return fmt.Sprintf("decision: %s\nbrowser: %s\nprofile: %s\nopen %s",
-		res.Decision, res.Browser, res.Profile, strings.Join(quoted, " ")), nil
+	return fmt.Sprintf("decision: %s\nbrowser: %s\nprofile: %s\nreason: %s\nopen %s",
+		res.Decision, res.Browser, res.Profile, res.Reason, strings.Join(quoted, " ")), nil
+}
+
+// Decision is what Describe reports to the settings window's URL tester.
+type Decision struct {
+	Picker  bool   `json:"picker"`
+	Browser string `json:"browser,omitempty"`
+	Profile string `json:"profile,omitempty"`
+	URL     string `json:"url"`
+	Reason  string `json:"reason"`
+}
+
+// Describe is Explain in a form the settings window can show.
+func Describe(absURL string) (*Decision, error) {
+	policy.Lock()
+	defer policy.Unlock()
+	r, err := resolve(absURL, false)
+	if err != nil {
+		return nil, err
+	}
+	res := r.res
+	return &Decision{
+		Picker:  res.Decision == route.DelegatePicker,
+		Browser: res.Browser,
+		Profile: res.Profile,
+		URL:     res.TargetURL,
+		Reason:  res.Reason,
+	}, nil
+}
+
+// CheckConfig parses router.yaml contents and compiles their handlers, the way a link would,
+// so the settings window never saves a file the router would reject.
+func CheckConfig(data []byte) error {
+	cfg, err := config.Parse(data)
+	if err != nil {
+		return err
+	}
+	_, err = route.NewEngine(cfg)
+	return err
 }

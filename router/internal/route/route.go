@@ -38,6 +38,8 @@ type Result struct {
 	TargetURL      string
 	FrecencyDomain string
 	RecordFrecency bool
+	// Reason says which step decided, for -explain and the settings window's URL tester.
+	Reason string
 }
 
 // Engine holds compiled handler regexes.
@@ -88,7 +90,7 @@ func (e *Engine) Resolve(urlStr string, data *frecency.Data) (*Result, error) {
 	urlStr = Unwrap(urlStr)
 	domain := DomainKey(urlStr)
 
-	for _, rule := range e.rules {
+	for i, rule := range e.rules {
 		for _, re := range rule.res {
 			if re.MatchString(urlStr) {
 				return &Result{
@@ -98,6 +100,7 @@ func (e *Engine) Resolve(urlStr string, data *frecency.Data) (*Result, error) {
 					TargetURL:      urlStr,
 					FrecencyDomain: domain,
 					RecordFrecency: false,
+					Reason:         fmt.Sprintf("rule %d (%s)", i+1, re.String()),
 				}, nil
 			}
 		}
@@ -111,6 +114,7 @@ func (e *Engine) Resolve(urlStr string, data *frecency.Data) (*Result, error) {
 				TargetURL:      urlStr,
 				FrecencyDomain: domain,
 				RecordFrecency: true,
+				Reason:         "learned for " + domain,
 			}, nil
 		}
 	}
@@ -122,6 +126,7 @@ func (e *Engine) Resolve(urlStr string, data *frecency.Data) (*Result, error) {
 			TargetURL:      urlStr,
 			FrecencyDomain: domain,
 			RecordFrecency: false,
+			Reason:         "default browser",
 		}, nil
 	}
 
@@ -130,5 +135,6 @@ func (e *Engine) Resolve(urlStr string, data *frecency.Data) (*Result, error) {
 		TargetURL:      urlStr,
 		FrecencyDomain: domain,
 		RecordFrecency: false,
+		Reason:         "no rule, habit or default browser",
 	}, nil
 }

@@ -11,12 +11,16 @@ void turnout_run_app(void);
 import "C"
 
 import (
+	"os"
 	"runtime"
 
 	"turnout/router/internal/routerlog"
 )
 
 func main() {
+	if runTool(os.Args[1:]) {
+		return
+	}
 	routerlog.Setup()
 	runtime.LockOSThread()
 	C.turnout_run_app()

@@ -4,8 +4,11 @@
 
 extern void TurnoutHandleURL(char *url, int forcePicker);
 extern void TurnoutPrewarm(void);
+extern void TurnoutOpenSettings(void);
+extern int TurnoutMenuBarIconVisible(void);
 
 @interface TurnoutDelegate : NSObject <NSApplicationDelegate>
+@property(strong) NSStatusItem *statusItem;
 @end
 
 @implementation TurnoutDelegate
@@ -55,6 +58,68 @@ extern void TurnoutPrewarm(void);
     (void)notification;
     [self registerLoginItemOnce];
     TurnoutPrewarm();
+    [self syncStatusItem];
+    // router.yaml's menuBarIcon can change while Turnout runs (from Settings or an editor).
+    [NSTimer scheduledTimerWithTimeInterval:2.0
+                                     target:self
+                                   selector:@selector(syncStatusItem)
+                                   userInfo:nil
+                                    repeats:YES];
+}
+
+// Opening Turnout.app while it runs (Spotlight, Finder) shows Settings: the way in when the
+// menu bar icon is hidden.
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    (void)sender;
+    (void)flag;
+    TurnoutOpenSettings();
+    return NO;
+}
+
+- (void)syncStatusItem {
+    BOOL want = TurnoutMenuBarIconVisible() != 0;
+    if (want && !self.statusItem) {
+        self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
+        NSImage *icon = [NSImage imageWithSystemSymbolName:@"arrow.triangle.branch"
+                                  accessibilityDescription:@"Turnout"];
+        [icon setTemplate:YES];
+        self.statusItem.button.image = icon;
+        self.statusItem.button.toolTip = @"Turnout";
+
+        NSMenu *menu = [[NSMenu alloc] init];
+        NSMenuItem *settings = [menu addItemWithTitle:@"Settings\u2026"
+                                               action:@selector(openSettings:)
+                                        keyEquivalent:@","];
+        settings.target = self;
+        NSMenuItem *config = [menu addItemWithTitle:@"Open router.yaml"
+                                             action:@selector(openConfigFile:)
+                                      keyEquivalent:@""];
+        config.target = self;
+        [menu addItem:[NSMenuItem separatorItem]];
+        [menu addItemWithTitle:@"Quit Turnout" action:@selector(terminate:) keyEquivalent:@"q"];
+        self.statusItem.menu = menu;
+    } else if (!want && self.statusItem) {
+        [[NSStatusBar systemStatusBar] removeStatusItem:self.statusItem];
+        self.statusItem = nil;
+    }
+}
+
+- (void)openSettings:(id)sender {
+    (void)sender;
+    TurnoutOpenSettings();
+}
+
+// Opens router.yaml in the default text editor (`open -t`), not whatever claims .yaml.
+- (void)openConfigFile:(id)sender {
+    (void)sender;
+    NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@".config/turnout/router.yaml"];
+    NSTask *task = [[NSTask alloc] init];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"];
+    task.arguments = @[ @"-t", path ];
+    NSError *err = nil;
+    if (![task launchAndReturnError:&err]) {
+        NSLog(@"Turnout: open router.yaml: %@", err);
+    }
 }
 
 // Start at login so neither the router nor the picker pays a cold start on the first link.
