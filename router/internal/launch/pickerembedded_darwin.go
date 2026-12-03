@@ -40,14 +40,15 @@ func PrewarmPicker() {
 	}
 }
 
-// trySpawnPickerEmbedded execs the bundled picker with the turnout://pick URL in argv. A running
-// picker holds the single-instance lock, so a second exec just forwards the URL and exits.
-func trySpawnPickerEmbedded(targetURL string) bool {
+// trySpawnPickerEmbedded execs the bundled picker with the turnout://pick URL in argv; the cold
+// path, used only when no picker is listening. A picker that is still starting holds the
+// single-instance lock, so this exec then just forwards the URL and exits.
+func trySpawnPickerEmbedded(pick string) bool {
 	bin := embeddedPickerBinary()
 	if bin == "" {
 		return false
 	}
-	cmd := exec.Command(bin, "turnout://pick?u="+encodePickParam(targetURL))
+	cmd := exec.Command(bin, pick)
 	cmd.Env = os.Environ()
 	if err := cmd.Start(); err != nil {
 		return false

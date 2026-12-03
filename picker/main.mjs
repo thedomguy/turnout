@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import os from 'node:os'
+import net from 'node:net'
 import { execFile } from 'node:child_process'
 import yaml from 'js-yaml'
 import { getDomain } from 'tldts'
@@ -291,10 +292,59 @@ function handleTurnoutUrl(raw) {
   }
 }
 
+function pickerSocketPath() {
+  return path.join(os.homedir(), '.config', 'turnout', 'picker.sock')
+}
+
+/**
+ * The router writes turnout://pick URLs here, one per line. Without it, every Option-click would
+ * start a second Electron process (~0.2-0.5 s, ~110 MB) just to lose the single-instance lock and
+ * forward its argv.
+ */
+function listenForRouter() {
+  const sock = pickerSocketPath()
+  try {
+    fs.mkdirSync(path.dirname(sock), { recursive: true })
+    fs.rmSync(sock, { force: true }) // left behind by a picker that didn't quit cleanly
+  } catch (e) {
+    console.error('picker socket', e)
+    return
+  }
+  const server = net.createServer((conn) => {
+    let buf = ''
+    conn.setEncoding('utf8')
+    conn.on('data', (chunk) => {
+      buf += chunk
+      let nl
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim()
+        buf = buf.slice(nl + 1)
+        if (line) handleTurnoutUrl(line)
+      }
+      if (buf.length > 64 * 1024) conn.destroy()
+    })
+    conn.on('error', () => {})
+  })
+  server.on('error', (e) => console.error('picker socket', e))
+  server.listen(sock, () => {
+    try {
+      fs.chmodSync(sock, 0o600)
+    } catch {
+      /* best effort */
+    }
+  })
+  app.on('will-quit', () => {
+    server.close()
+    fs.rmSync(sock, { force: true })
+  })
+}
+
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 } else {
+  listenForRouter()
+
   app.on('second-instance', (_ev, argv) => {
     const url = argv.find((a) => typeof a === 'string' && a.startsWith('turnout://'))
     if (url) handleTurnoutUrl(url)

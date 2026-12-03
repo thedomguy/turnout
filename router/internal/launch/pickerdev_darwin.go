@@ -43,7 +43,7 @@ func findNode() (string, error) {
 	return "", exec.ErrNotFound
 }
 
-func spawnPickerDev(pickerDir, targetURL string) error {
+func spawnPickerDev(pickerDir, pick string) error {
 	node, err := findNode()
 	if err != nil {
 		return err
@@ -52,25 +52,24 @@ func spawnPickerDev(pickerDir, targetURL string) error {
 	if _, err := os.Stat(run); err != nil {
 		return err
 	}
-	pick := "turnout://pick?u=" + encodePickParam(targetURL)
 	cmd := exec.Command(node, run, pick)
 	cmd.Dir = pickerDir
 	cmd.Env = os.Environ()
 	return cmd.Start()
 }
 
-// trySpawnPickerDev starts node run-electron.mjs with app dir + turnout URL in argv.
-// Used whenever ~/.config/turnout/picker-dev-path exists (local dev).
+// trySpawnPickerDev starts node run-electron.mjs with app dir + turnout://pick URL in argv.
+// Used when no picker is listening and ~/.config/turnout/picker-dev-path exists (local dev).
 //
-// If the picker is already running, a second Electron exits immediately and the first
-// instance receives second-instance / the URL — unlike "open turnout://", which can
-// launch the wrong registered handler (bare Electron → splash screen).
-func trySpawnPickerDev(targetURL string) bool {
+// If a picker is starting up, the second Electron exits immediately and the first instance
+// receives second-instance / the URL — unlike "open turnout://", which can launch the wrong
+// registered handler (bare Electron → splash screen).
+func trySpawnPickerDev(pick string) bool {
 	devDir := readPickerDevPath()
 	if devDir == "" {
 		return false
 	}
-	if err := spawnPickerDev(devDir, targetURL); err != nil {
+	if err := spawnPickerDev(devDir, pick); err != nil {
 		return false
 	}
 	return true

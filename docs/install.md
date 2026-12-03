@@ -89,9 +89,9 @@ For local development:
 npm start
 ```
 
-`npm run package` ([scripts/package-macos-app.mjs](../picker/scripts/package-macos-app.mjs)) uses `@electron/packager` to build the picker with bundle id `io.turnout.picker` and `LSUIElement` (no Dock icon). `router/scripts/package-macos-app.sh` embeds it at `Turnout.app/Contents/Helpers/Turnout Picker.app` (pass `PICKER_APP=…`). The router execs that binary directly with the `turnout://pick?u=…` URL in argv; a running picker holds Electron's single-instance lock, so later links are forwarded to it. Nothing registers `turnout://` system-wide.
+`npm run package` ([scripts/package-macos-app.mjs](../picker/scripts/package-macos-app.mjs)) uses `@electron/packager` to build the picker with bundle id `io.turnout.picker` and `LSUIElement` (no Dock icon). `router/scripts/package-macos-app.sh` embeds it at `Turnout.app/Contents/Helpers/Turnout Picker.app` (pass `PICKER_APP=…`). A running picker listens on `~/.config/turnout/picker.sock`, and the router writes the `turnout://pick?u=…` URL there. Only when nothing is listening does the router exec that binary with the URL in argv; a picker that is still starting holds Electron's single-instance lock, so the extra process forwards the URL to it and exits. Nothing registers `turnout://` system-wide.
 
-**If you see Electron’s generic splash:** the wrong `Electron.app` ran without the Turnout app folder. After **`./scripts/local-dev.sh`**, **`~/.config/turnout/picker-dev-path`** exists and the Router opens the picker only via **`node …/run-electron.mjs turnout://…`** (not bare **`open turnout://`**), including when the picker daemon is already running (second instance forwards to the first). Quick test: **`./scripts/dev-smoke.sh`**. Avoid **`ELECTRON_OVERRIDE_DIST_PATH`** pointing at another repo.
+**If you see Electron’s generic splash:** the wrong `Electron.app` ran without the Turnout app folder. After **`./scripts/local-dev.sh`**, **`~/.config/turnout/picker-dev-path`** exists and the Router hands links to the running picker daemon over **`~/.config/turnout/picker.sock`**, and starts one only via **`node …/run-electron.mjs turnout://…`** (not bare **`open turnout://`**). Quick test: **`./scripts/dev-smoke.sh`**. Avoid **`ELECTRON_OVERRIDE_DIST_PATH`** pointing at another repo.
 
 ## Config
 

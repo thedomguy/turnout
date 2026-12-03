@@ -53,23 +53,26 @@ func OpenApp(appName, profile, targetURL string, background bool) error {
 	return exec.Command("open", openArgs(appName, profileArgs, targetURL, background)...).Run()
 }
 
-// OpenPicker shows the picker: the dev checkout when picker-dev-path exists, else the picker
-// bundled inside this app, else (legacy standalone install) turnout://pick via open -b so no
-// other app registered for turnout:// (e.g. a bare dev Electron) can intercept it.
+// OpenPicker shows the picker: a running picker gets the URL over its socket; otherwise start
+// the dev checkout when picker-dev-path exists, else the picker bundled inside this app, else
+// (legacy standalone install) turnout://pick via open -b so no other app registered for
+// turnout:// (e.g. a bare dev Electron) can intercept it.
 func OpenPicker(targetURL, pickerBundleID string) error {
 	if targetURL == "" {
 		return fmt.Errorf("launch: empty target URL")
 	}
-	if trySpawnPickerDev(targetURL) {
+	pick := "turnout://pick?u=" + encodePickParam(targetURL)
+	if notifyRunningPicker(pick) {
 		return nil
 	}
-	if trySpawnPickerEmbedded(targetURL) {
+	if trySpawnPickerDev(pick) {
 		return nil
 	}
-	pick := fmt.Sprintf("turnout://pick?u=%s", encodePickParam(targetURL))
+	if trySpawnPickerEmbedded(pick) {
+		return nil
+	}
 	if pickerBundleID == "" {
 		return exec.Command("open", pick).Run()
 	}
-	cmd := exec.Command("open", "-b", pickerBundleID, pick)
-	return cmd.Run()
+	return exec.Command("open", "-b", pickerBundleID, pick).Run()
 }
