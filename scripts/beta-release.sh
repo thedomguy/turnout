@@ -40,7 +40,12 @@ export TURNOUT_DIST=1                                  # hardened runtime + secu
 echo "==> Preflight ($TAG, build $TURNOUT_BUILD)"
 [[ -z "$(git status --porcelain)" ]] || die "working tree not clean; commit or stash first."
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists; bump VERSION."
-[[ "$PUBLISH" -eq 0 ]] || { command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || die "--publish needs a logged-in gh."; }
+if [[ "$PUBLISH" -eq 1 ]]; then
+  command -v gh >/dev/null || die "--publish needs gh."
+  # The repo is thedomguy's; the active gh account may be a work one.
+  export GH_TOKEN="${GH_TOKEN:-$(gh auth token --user thedomguy 2>/dev/null || true)}"
+  [[ "$(gh api user -q .login 2>/dev/null)" == "thedomguy" ]] || die "--publish needs gh logged in as thedomguy (gh auth login)."
+fi
 # main always equals the latest release, so it must fast-forward to the released commit.
 if [[ "$PUBLISH" -eq 1 ]]; then
   git fetch -q origin
@@ -118,16 +123,18 @@ cat "$OUT/SHA256SUMS"
 if [[ "$PUBLISH" -eq 1 ]]; then
   echo "==> Publish $TAG"
   git tag -a "$TAG" -m "Turnout $VERSION"
+  trap 'git tag -d "$TAG" >/dev/null' ERR
+  git push --atomic origin "refs/tags/$TAG" HEAD:refs/heads/main
+  trap - ERR
   git branch -f main HEAD
-  git push --atomic origin "$TAG" main
   # Release notes: docs/release-notes/<tag>.md when present, else a one-liner.
   NOTES_FILE="docs/release-notes/$TAG.md"
   if [[ -f "$NOTES_FILE" ]]; then
-    gh release create "$TAG" "$DMG" "$ZIP" "$OUT/SHA256SUMS" --prerelease --title "Turnout $VERSION" --notes-file "$NOTES_FILE" --verify-tag
+    gh release create "$TAG" --repo thedomguy/turnout "$DMG" "$ZIP" "$OUT/SHA256SUMS" --prerelease --title "Turnout $VERSION" --notes-file "$NOTES_FILE" --verify-tag
   else
     NOTES="Turnout $VERSION (beta)."
     [[ "$NOTARIZE" -eq 1 ]] || NOTES="$NOTES Not notarized: run xattr -dr com.apple.quarantine /Applications/Turnout.app after install."
-    gh release create "$TAG" "$DMG" "$ZIP" "$OUT/SHA256SUMS" --prerelease --title "Turnout $VERSION" --notes "$NOTES" --verify-tag
+    gh release create "$TAG" --repo thedomguy/turnout "$DMG" "$ZIP" "$OUT/SHA256SUMS" --prerelease --title "Turnout $VERSION" --notes "$NOTES" --verify-tag
   fi
 else
   echo ""
