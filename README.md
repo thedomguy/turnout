@@ -37,11 +37,12 @@ graph TD
 
 ## Features
 
-- **Fast hot path.** The default-browser handler is a tiny native app (Go + Objective-C, no UI). Most links never touch Electron.
+- **Fast hot path.** The default-browser handler is a tiny native app (Go + Objective-C; its only UI is a menu bar icon). Most links never touch Electron.
 - **Finicky-style rules in YAML.** Ordered handlers, regex against the full URL, any-of match lists. No JavaScript is executed.
 - **Browser profiles.** `profile: Work` opens Firefox-family browsers (Firefox, Zen, LibreWolf, Floorp — including Firefox 138+'s new profile manager) and Chromium-family browsers (Chrome, Brave, Edge, Vivaldi) in the named profile.
 - **Learns per site.** Picks are counted per eTLD+1 (`gist.github.com` and `github.com` share a key); after a threshold, that site auto-opens in your usual browser. Explicit handlers always win over learned habits.
 - **Browserosaurus-calibre picker.** Opens instantly at the cursor (pre-warmed, cached icons), keyboard hotkeys, arrow keys, `⌥` to open in the background, `⇧` for a private window, `⌘C` to copy the URL. It's a non-activating panel, so tiling window managers (AeroSpace, Rectangle, …) leave it alone.
+- **Settings window.** From the menu bar icon: turn browsers on or off in the picker, choose the default browser, edit and reorder rules with a URL tester, and review or reset what Turnout has learned per site. Saves go back to `router.yaml` with your comments kept, and the router checks every change before it's written.
 - **Explain mode.** `turnout-router -url <url> -explain` prints exactly which rule matched and the `open` command it would run, without opening anything.
 
 ## Install
@@ -68,7 +69,7 @@ To keep that choice across rebuilds, sign with a stable identity — see [Code s
 
 ## Configure
 
-Policy lives in `~/.config/turnout/router.yaml`:
+Policy lives in `~/.config/turnout/router.yaml`. Edit it by hand or from **Settings…** in the menu bar icon:
 
 ```yaml
 defaultBrowser: Safari
@@ -140,7 +141,7 @@ Logs: `touch ~/.config/turnout/router.debug`, then `tail -f ~/.config/turnout/ro
 
 - Learned habits don't decay yet; Option-click to re-pick a site.
 - Router and picker can race when both write `frecency.json` at the same instant (rare).
-- The picker reads its browser order and hotkeys from Browserosaurus's settings if present; it has no settings screen of its own.
+- The picker reads its browser order and hotkeys from Browserosaurus's settings if present; Settings doesn't edit them yet.
 
 ## Acknowledgements
 

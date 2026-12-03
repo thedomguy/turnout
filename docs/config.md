@@ -50,6 +50,10 @@ Explicit `handlers` still win even if the browser appears on the denylist (you c
 
 Defaults if omitted: `minHits: 2`, `minScore: 1` (router applies these when both are zero).
 
+### `menuBarIcon`
+
+`false` hides the menu bar icon. Turnout keeps running; open it again from Spotlight or Finder to get to Settings. Omit it (the default) to show the icon.
+
 ### `picker`
 
 - **`bundleId`**: Bundle id of the installed picker (default `io.turnout.picker`). The router opens it with `open -b <bundleId> turnout://…`.
