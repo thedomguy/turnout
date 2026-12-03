@@ -5,14 +5,14 @@ picker is embedded at `Contents/Helpers/Turnout Picker.app` and exec'd by the ro
 chooser is needed. One bundle means one signature, one notarization, one DMG.
 
 ## Versioning
-`VERSION` (repo root) is the single source: `0.1.0-beta.1`. The numeric part becomes
+`VERSION` (repo root) is the single source (e.g. `0.1.0-beta.2`). The numeric part becomes
 `CFBundleShortVersionString`; `CFBundleVersion` is the commit count. Tags are `v<VERSION>`.
 The first beta, `v0.1.0-beta.1`, is the base for the beta line; bump `beta.N` per release.
 
 ## Cutting a beta
 1. Merge to `develop`, bump `VERSION`, commit (tree must be clean).
 2. `./scripts/beta-release.sh` builds, signs, packages to `dist/beta/<version>/` (DMG, zip, `SHA256SUMS`). Nothing leaves the machine.
-3. Try the DMG, then `./scripts/beta-release.sh --publish` tags `v<VERSION>`, pushes the tag and creates a GitHub **pre-release** with the artifacts.
+3. Try the DMG, then `./scripts/beta-release.sh --publish` tags `v<VERSION>`, fast-forwards `main` to the tagged commit, pushes both together and creates a GitHub **pre-release** with the artifacts. `main` always equals the latest release; work happens on `develop`.
    Release notes come from `docs/release-notes/v<VERSION>.md` (write it before publishing); without it the release gets a one-line note.
 
 `./scripts/release.sh` stays the local daily-driver install into `/Applications`.

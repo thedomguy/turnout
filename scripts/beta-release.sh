@@ -4,7 +4,8 @@ set -euo pipefail
 # when a Developer ID is available, package a DMG + zip + checksums under dist/beta/<version>/.
 #
 #   ./scripts/beta-release.sh              build + package only (nothing leaves this Mac)
-#   ./scripts/beta-release.sh --publish    also tag v<VERSION> and create a GitHub pre-release
+#   ./scripts/beta-release.sh --publish    also tag v<VERSION>, fast-forward main to it (pushed with
+#                                          the tag) and create a GitHub pre-release
 #
 # Version comes from the VERSION file (e.g. 0.1.0-beta.1); bump it and commit before releasing.
 #
@@ -40,6 +41,15 @@ echo "==> Preflight ($TAG, build $TURNOUT_BUILD)"
 [[ -z "$(git status --porcelain)" ]] || die "working tree not clean; commit or stash first."
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists; bump VERSION."
 [[ "$PUBLISH" -eq 0 ]] || { command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || die "--publish needs a logged-in gh."; }
+# main always equals the latest release, so it must fast-forward to the released commit.
+if [[ "$PUBLISH" -eq 1 ]]; then
+  git fetch -q origin
+  for ref in refs/heads/main refs/remotes/origin/main; do
+    if git rev-parse -q --verify "$ref" >/dev/null; then
+      git merge-base --is-ancestor "$ref" HEAD || die "${ref#refs/} is not an ancestor of HEAD; main can't fast-forward to this release."
+    fi
+  done
+fi
 
 # Signing identity: Developer ID (distributable) else personal Apple Development (local only).
 DEVELOPER_ID="${DEVELOPER_ID:-}"
@@ -108,7 +118,8 @@ cat "$OUT/SHA256SUMS"
 if [[ "$PUBLISH" -eq 1 ]]; then
   echo "==> Publish $TAG"
   git tag -a "$TAG" -m "Turnout $VERSION"
-  git push origin "$TAG"
+  git branch -f main HEAD
+  git push --atomic origin "$TAG" main
   # Release notes: docs/release-notes/<tag>.md when present, else a one-liner.
   NOTES_FILE="docs/release-notes/$TAG.md"
   if [[ -f "$NOTES_FILE" ]]; then
